@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claude-env"
+version = "0.1.0"
+description = "Declarative Claude Code environment manager"
+requires-python = ">=3.10"
+dependencies = [
+    "click>=8.0",
+    "PyYAML>=6.0",
+]
+
+[project.scripts]
+claude-env = "claude_env.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
