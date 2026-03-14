@@ -1,7 +1,6 @@
 """Copy memory files to Claude's project memory directories."""
 
 import shutil
-from pathlib import Path
 
 from ..models import MemorySource
 from ..paths import project_memory_dir
@@ -22,13 +21,14 @@ def generate(
         return {"changed": False, "skipped": "no memory sources configured"}
 
     all_changes: list[str] = []
+    warnings: list[str] = []
 
     for mem in sources:
         source_dir = expand_path(mem.source)
         target_dir = project_memory_dir(mem.project_path)
 
         if not source_dir.is_dir():
-            all_changes.append(f"SKIP {mem.project_path}: source not found ({source_dir})")
+            warnings.append(f"source not found: {source_dir} (for {mem.project_path})")
             continue
 
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -39,22 +39,27 @@ def generate(
 
             dst_file = target_dir / src_file.name
 
-            if dst_file.exists():
-                src_mtime = src_file.stat().st_mtime
-                dst_mtime = dst_file.stat().st_mtime
+            try:
+                if dst_file.exists():
+                    src_mtime = src_file.stat().st_mtime
+                    dst_mtime = dst_file.stat().st_mtime
 
-                if src_mtime <= dst_mtime:
-                    # Destination is same age or newer (Claude may have updated it)
-                    continue
+                    if src_mtime <= dst_mtime:
+                        continue
 
-                all_changes.append(
-                    f"update {mem.project_path}/{src_file.name} "
-                    f"(source newer)"
-                )
-            else:
-                all_changes.append(f"copy {mem.project_path}/{src_file.name}")
+                    all_changes.append(
+                        f"update {mem.project_path}/{src_file.name} "
+                        f"(source newer)"
+                    )
+                else:
+                    all_changes.append(f"copy {mem.project_path}/{src_file.name}")
 
-            if not dry_run:
-                shutil.copy2(src_file, dst_file)
+                if not dry_run:
+                    shutil.copy2(src_file, dst_file)
+            except OSError as e:
+                warnings.append(f"failed to copy {src_file.name}: {e}")
 
-    return {"changed": bool(all_changes), "changes": all_changes}
+    result = {"changed": bool(all_changes), "changes": all_changes}
+    if warnings:
+        result["warnings"] = warnings
+    return result

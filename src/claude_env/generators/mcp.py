@@ -1,7 +1,10 @@
 """Generate ~/.mcp.json and install packages."""
 
 import json
+import os
+import tempfile
 
+from ..config import load_json_safe
 from ..installer import install
 from ..models import McpServer
 from ..paths import MCP_CONFIG
@@ -11,8 +14,7 @@ from ..resolver import resolve_command, resolve_env
 def read_current() -> dict:
     """Read current .mcp.json, or empty structure if missing."""
     if MCP_CONFIG.exists():
-        with open(MCP_CONFIG) as f:
-            return json.load(f)
+        return load_json_safe(MCP_CONFIG)
     return {"mcpServers": {}}
 
 
@@ -22,7 +24,7 @@ def server_to_json(server: McpServer) -> dict:
     if server.args:
         entry["args"] = list(server.args)
     if server.env:
-        entry["env"] = resolve_env(server.env)
+        entry["env"] = resolve_env(server.env, server_name=server.name)
     return entry
 
 
@@ -63,9 +65,17 @@ def generate(
         results["desired"] = desired
         return results
 
-    with open(MCP_CONFIG, "w") as f:
-        json.dump(desired, f, indent=2)
-        f.write("\n")
+    # Atomic write
+    parent = MCP_CONFIG.parent
+    fd, tmp = tempfile.mkstemp(dir=parent, suffix=".json")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(desired, f, indent=2)
+            f.write("\n")
+        os.replace(tmp, MCP_CONFIG)
+    except Exception:
+        os.unlink(tmp)
+        raise
 
     results["wrote"] = str(MCP_CONFIG)
     return results

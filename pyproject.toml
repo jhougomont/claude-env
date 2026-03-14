@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "claude-env"
-version = "0.1.0"
+version = "0.2.0"
 description = "Declarative Claude Code environment manager"
 requires-python = ">=3.10"
 dependencies = [
@@ -12,8 +12,14 @@ dependencies = [
     "PyYAML>=6.0",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
 [project.scripts]
 claude-env = "claude_env.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

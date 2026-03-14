@@ -26,16 +26,28 @@ def generate(source: str | None, *, dry_run: bool = False) -> dict:
         desired_link = src_file.resolve()
 
         if target.is_symlink():
-            if target.resolve() == desired_link:
+            try:
+                current_target = target.resolve()
+            except OSError:
+                # Broken symlink — remove and recreate
+                if not dry_run:
+                    target.unlink()
+                changes.append(f"fix broken symlink: {name}")
+                if not dry_run:
+                    target.symlink_to(desired_link)
+                continue
+
+            if current_target == desired_link:
                 continue
             if not dry_run:
                 target.unlink()
             changes.append(f"update symlink: {name}")
         elif target.exists():
-            # Regular file exists — back it up then replace
+            # Regular file exists — back it up with a unique suffix, then replace
+            backup = _unique_backup_path(target)
             if not dry_run:
-                target.rename(target.with_suffix(target.suffix + ".bak"))
-            changes.append(f"backup + symlink: {name}")
+                target.rename(backup)
+            changes.append(f"backup ({backup.name}) + symlink: {name}")
         else:
             changes.append(f"create symlink: {name}")
 
@@ -45,10 +57,23 @@ def generate(source: str | None, *, dry_run: bool = False) -> dict:
     # Remove symlinks that point into the source dir but no longer have a source file
     for existing in CLAUDE_COMMANDS_DIR.iterdir():
         if existing.is_symlink():
-            link_target = existing.resolve()
+            try:
+                link_target = existing.resolve()
+            except OSError:
+                continue  # Broken symlink pointing elsewhere; leave it alone
             if link_target.parent == source_dir.resolve() and existing.name not in source_files:
                 changes.append(f"remove stale symlink: {existing.name}")
                 if not dry_run:
                     existing.unlink()
 
     return {"changed": bool(changes), "changes": changes}
+
+
+def _unique_backup_path(path: Path) -> Path:
+    """Generate a unique backup path so we never overwrite an existing backup."""
+    backup = path.with_suffix(path.suffix + ".bak")
+    counter = 1
+    while backup.exists():
+        backup = path.with_suffix(f"{path.suffix}.bak.{counter}")
+        counter += 1
+    return backup
