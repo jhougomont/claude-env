@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from claude_env.resolver import (
     SecretResolutionError,
+    expand_path,
     extract_secret_names,
     has_secret_refs,
     resolve_command,
@@ -70,3 +71,42 @@ class TestResolveCommand:
 
     def test_bare_command_unchanged(self):
         assert resolve_command("npx") == "npx"
+
+    def test_env_var_braced(self, monkeypatch):
+        monkeypatch.setenv("FOO", "/opt/foo")
+        assert resolve_command("${FOO}/bin") == "/opt/foo/bin"
+
+    def test_env_var_bare(self, monkeypatch):
+        monkeypatch.setenv("FOO", "/opt/foo")
+        assert resolve_command("$FOO/bin") == "/opt/foo/bin"
+
+    def test_env_var_undefined_literal(self, monkeypatch):
+        monkeypatch.delenv("CLAUDE_ENV_UNSET", raising=False)
+        assert resolve_command("$CLAUDE_ENV_UNSET/bin") == "$CLAUDE_ENV_UNSET/bin"
+
+    def test_env_then_tilde(self, monkeypatch):
+        # Env vars expand first, then ~. Set a var to "~" and confirm the
+        # resulting ~ is also expanded to the home directory.
+        monkeypatch.setenv("FOO", "~")
+        result = resolve_command("$FOO/bin")
+        assert not result.startswith("~")
+        assert result.endswith("/bin")
+
+
+class TestExpandPath:
+    def test_env_var_braced_resolves(self, monkeypatch):
+        monkeypatch.setenv("FOO", "/opt/foo")
+        result = expand_path("${FOO}/bin")
+        assert result.is_absolute()
+        assert str(result).endswith("/opt/foo/bin")
+
+    def test_tilde_still_works(self):
+        result = expand_path("~/somewhere")
+        assert result.is_absolute()
+        assert not str(result).startswith("~")
+        assert str(result).endswith("/somewhere")
+
+    def test_env_var_undefined_literal(self, monkeypatch):
+        monkeypatch.delenv("CLAUDE_ENV_UNSET", raising=False)
+        result = expand_path("$CLAUDE_ENV_UNSET/bin")
+        assert "$CLAUDE_ENV_UNSET" in str(result)
