@@ -1,5 +1,6 @@
 """Secret interpolation and path expansion."""
 
+import os
 import re
 from pathlib import Path
 
@@ -47,9 +48,14 @@ def extract_secret_names(value: str) -> list[str]:
     return SECRET_PATTERN.findall(value)
 
 
+def _expand(value: str) -> str:
+    """Expand $VAR/${VAR} (env), then ~ (home). Undefined vars left literal."""
+    return os.path.expanduser(os.path.expandvars(value))
+
+
 def expand_path(path: str) -> Path:
-    """Expand ~ and resolve a path."""
-    return Path(path).expanduser().resolve()
+    """Expand env vars ($VAR/${VAR}) and ~, then resolve a path."""
+    return Path(_expand(path)).resolve()
 
 
 def resolve_env(env: dict[str, str], *, server_name: str = "") -> dict[str, str]:
@@ -61,7 +67,8 @@ def resolve_env(env: dict[str, str], *, server_name: str = "") -> dict[str, str]
 
 
 def resolve_command(command: str) -> str:
-    """Expand ~ in a command path."""
-    if command.startswith("~"):
-        return str(Path(command).expanduser())
-    return command
+    """Expand env vars ($VAR/${VAR}) and ~ in a command path.
+
+    Bare commands (e.g. ``npx``) and absolute paths pass through unchanged.
+    """
+    return _expand(command)
